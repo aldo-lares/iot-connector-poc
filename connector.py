@@ -11,11 +11,10 @@ import paho.mqtt.client as mqtt
 logger = logging.getLogger(__name__)
 
 
-def load_config():
-    connection_string = os.environ.get("CONN_STR")
+def load_mqtt_config():
     broker = os.environ.get("MQTT_BROKER")
-    if not connection_string or not broker:
-        raise ValueError("CONN_STR and MQTT_BROKER must be set")
+    if not broker:
+        raise ValueError("MQTT_BROKER must be set")
 
     tls_value = os.environ.get("MQTT_TLS", "true").lower()
     if tls_value not in ("true", "false"):
@@ -32,15 +31,23 @@ def load_config():
     if not 1 <= port <= 65535:
         raise ValueError("MQTT_PORT must be between 1 and 65535")
     return {
-        "connection_string": connection_string,
         "broker": broker,
         "port": port,
         "tls": tls_value == "true",
         "ca_cert": ca_cert,
         "username": username,
         "password": password,
-        "consumer_group": os.environ.get("CONSUMER_GROUP", "$Default"),
     }
+
+
+def load_config():
+    connection_string = os.environ.get("CONN_STR")
+    if not connection_string:
+        raise ValueError("CONN_STR must be set")
+    config = load_mqtt_config()
+    config["connection_string"] = connection_string
+    config["consumer_group"] = os.environ.get("CONSUMER_GROUP", "$Default")
+    return config
 
 
 def transform_event(body):
@@ -77,6 +84,8 @@ def process_batch(mqtt_client, _partition_context, events):
         result.wait_for_publish(timeout=10)
         if not result.is_published():
             raise RuntimeError("MQTT publication was not confirmed")
+
+
 def main(starting_position):
     logging.basicConfig(level=logging.INFO)
     config = load_config()

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Monitor IoT</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #0c1118; color: #edf2f7; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    .shell { max-width: 1120px; margin: auto; padding: 38px 28px 64px; }
+    header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; margin-bottom: 36px; }
+    h1 { margin: 10px 0 7px; font-size: clamp(26px, 4vw, 36px); letter-spacing: -.04em; }
+    .muted { color: #96a4b4; font-size: 14px; line-height: 1.55; }
+    .status { display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; border: 1px solid #354253; background: #17212c; border-radius: 30px; padding: 9px 13px; font-size: 12px; font-weight: 650; color: #c3ceda; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #e6b866; }
+    .status.connected { color: #9de7ce; border-color: #23594e; background: #122a27; }
+    .status.connected .dot { background: #58d2a9; }
+    .status.disconnected .dot { background: #f27b7b; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 30px; }
+    .card, .feed { background: #141d27; border: 1px solid #273543; border-radius: 12px; }
+    .card { padding: 19px 21px; min-height: 112px; }
+    .label { color: #8d9daf; font-size: 12px; font-weight: 600; }
+    .value { display: block; margin-top: 12px; font-size: 25px; font-weight: 650; letter-spacing: -.03em; overflow-wrap: anywhere; }
+    .value.small { font-size: 15px; letter-spacing: 0; line-height: 1.5; }
+    .section-head { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin: 0 0 15px; }
+    h2 { font-size: 18px; margin: 0 0 4px; }
+    .filter { border: 1px solid #354555; border-radius: 8px; background: #0e161f; padding: 10px 12px; color: #edf2f7; width: min(250px, 100%); font: inherit; font-size: 13px; }
+    .filter:focus { outline: 2px solid #58d2a9; outline-offset: 2px; }
+    .feed { overflow: hidden; }
+    .empty { color: #96a4b4; text-align: center; padding: 58px 20px; }
+    .event { padding: 20px 22px; border-top: 1px solid #273543; }
+    .event:first-child { border-top: 0; }
+    .event-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .topic { font-size: 13px; font-weight: 700; color: #8be0c3; overflow-wrap: anywhere; }
+    time { color: #8d9daf; font-size: 12px; white-space: nowrap; }
+    pre { margin: 12px 0 0; padding: 14px; background: #0d151e; border: 1px solid #22303e; border-radius: 8px; color: #c6d3e1; font: 12px/1.6 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+    footer { margin-top: 20px; color: #738599; font-size: 12px; line-height: 1.6; }
+    @media (max-width: 650px) { .shell { padding: 25px 16px 40px; } header, .section-head { flex-direction: column; align-items: stretch; } .status { align-self: flex-start; } .grid { grid-template-columns: 1fr; } .card { min-height: auto; } .filter { width: 100%; } .event-top { align-items: flex-start; flex-direction: column; } }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div>
+        <h1>Actividad en tiempo real</h1>
+        <div class="muted">Mensajes recibidos del broker en <strong>devices/#</strong>.</div>
+      </div>
+      <div class="status" id="status" role="status"><span class="dot"></span><span id="status-text">Conectando al broker</span></div>
+    </header>
+    <section class="grid" aria-label="Resumen">
+      <div class="card"><span class="label">Mensajes recibidos</span><strong class="value" id="count">0</strong></div>
+      <div class="card"><span class="label">Último mensaje</span><strong class="value small" id="last">Sin mensajes todavía</strong></div>
+      <div class="card"><span class="label">Topics recientes</span><strong class="value" id="topics">0</strong></div>
+    </section>
+    <div class="section-head">
+      <div><h2>Mensajes recientes</h2><div class="muted">Se conservan los últimos 100 mensajes en memoria.</div></div>
+      <input class="filter" id="filter" type="search" placeholder="Filtrar por topic" aria-label="Filtrar por topic">
+    </div>
+    <section class="feed" id="feed"><div class="empty">Esperando mensajes del broker…</div></section>
+    <footer>La conexión indicada corresponde a este monitor, no confirma que Event Hubs o el conector estén activos. Los mensajes pueden contener datos sensibles.</footer>
+  </main>
+  <script>
+    const statusBox = document.getElementById("status");
+    const statusText = document.getElementById("status-text");
+    const feed = document.getElementById("feed");
+    const filter = document.getElementById("filter");
+    let messages = [];
+    function render() {
+      const query = filter.value.trim().toLowerCase();
+      const visible = messages.filter(message => message.topic.toLowerCase().includes(query));
+      feed.replaceChildren();
+      if (!visible.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty";
+        empty.textContent = messages.length ? "No hay mensajes para este filtro." : "Esperando mensajes del broker…";
+        feed.append(empty);
+        return;
+      }
+      for (const message of visible) {
+        const event = document.createElement("article");
+        event.className = "event";
+        const top = document.createElement("div");
+        top.className = "event-top";
+        const topic = document.createElement("span");
+        topic.className = "topic";
+        topic.textContent = message.topic;
+        const time = document.createElement("time");
+        time.dateTime = message.received_at;
+        time.textContent = new Date(message.received_at).toLocaleString();
+        const payload = document.createElement("pre");
+        try { payload.textContent = JSON.stringify(JSON.parse(message.payload), null, 2); }
+        catch { payload.textContent = message.payload; }
+        top.append(topic, time);
+        event.append(top, payload);
+        feed.append(event);
+      }
+    }
+    async function refresh() {
+      try {
+        const response = await fetch("/api/events", {cache: "no-store"});
+        if (!response.ok) throw new Error("Monitor unavailable");
+        const data = await response.json();
+        statusBox.className = "status " + data.status;
+        statusText.textContent = {connected: "Broker conectado", disconnected: "Broker desconectado", subscribing: "Suscribiendo…", connecting: "Conectando al broker"}[data.status] || "Estado desconocido";
+        messages = data.messages;
+        document.getElementById("count").textContent = data.count.toLocaleString();
+        document.getElementById("topics").textContent = new Set(messages.map(message => message.topic)).size;
+        document.getElementById("last").textContent = messages.length ? new Date(messages[0].received_at).toLocaleString() : "Sin mensajes todavía";
+        render();
+      } catch {
+        statusBox.className = "status disconnected";
+        statusText.textContent = "Monitor no disponible";
+      }
+    }
+    filter.addEventListener("input", render);
+    refresh();
+    setInterval(refresh, 2000);
+  </script>
+</body>
+</html>

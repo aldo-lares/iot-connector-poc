@@ -52,6 +52,17 @@ un `LoadBalancer`. Usa un broker con autenticación, TLS y acceso de red
 restringido. Para pruebas locales sin TLS configura explícitamente
 `MQTT_TLS=false` y el puerto correspondiente.
 
+## Monitor local
+
+Ejecuta `python monitor.py` en otra terminal con las mismas variables `MQTT_*`
+del conector y abre `http://127.0.0.1:8080`. `CONN_STR` no es necesaria para el
+monitor. El puerto HTTP puede cambiarse con `MONITOR_PORT`.
+
+El monitor se suscribe a `devices/#` y muestra los últimos 100 mensajes recibidos
+desde que se inició. Solo escucha en localhost y no guarda los mensajes en disco.
+El estado mostrado es el de su propia conexión MQTT, no el del conector ni el de
+Event Hubs. No lo expongas a la red: los mensajes pueden contener datos sensibles.
+
 ## Limitaciones
 
 La publicación usa MQTT QoS 1 y espera la confirmación del broker antes de
