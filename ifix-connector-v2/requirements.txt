@@ -1,0 +1,6 @@
+azure-functions==1.23.0
+azure-identity==1.21.0
+azure-storage-blob==12.25.1
+azure-eventhub==5.15.1
+azure-eventhub-checkpointstoreblob==1.2.0
+paho-mqtt==2.1.0
